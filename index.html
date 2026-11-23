@@ -103,6 +103,7 @@
     .modal-footer { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
     .btn-cancel { background: #334155; color: #f8fafc; border: none; padding: 10px 16px; border-radius: 6px; cursor: pointer; }
     .btn-submit { background: #38bdf8; color: #0b1329; border: none; padding: 10px 20px; border-radius: 6px; font-weight: 700; cursor: pointer; }
+    .btn-submit:disabled { opacity: 0.5; cursor: not-allowed; }
 
     .flatpickr-calendar { background: #182238 !important; border: 1px solid #2e3d5c !important; }
     .flatpickr-day.selected, .flatpickr-day.startRange, .flatpickr-day.endRange { background: #38bdf8 !important; border-color: #38bdf8 !important; color: #0b1329 !important; font-weight: bold; }
@@ -246,7 +247,6 @@
           </tbody>
         </table>
       </div>
-      <!-- Pagination Bar agar browser tidak render ratusan baris sekaligus -->
       <div class="pagination-bar">
         <span id="page-info">Halaman 1 dari 1</span>
         <div class="pagination-btns">
@@ -271,14 +271,14 @@
 
         <div class="form-grid">
           <div class="form-group" style="position: relative;">
-            <label>Stasiun</label>
+            <label>Stasiun *</label>
             <input type="text" id="input-stasiun" class="form-control" placeholder="🔍 Cari / Pilih Stasiun..." onfocus="bukaDropdownStasiun()" oninput="filterDropdownStasiun()" autocomplete="off" required>
             <div id="dropdown-stasiun-list" style="display: none; position: absolute; top: 100%; left: 0; right: 0; max-height: 220px; overflow-y: auto; background: #0f172a; border: 1px solid #2e3d5c; border-radius: 6px; z-index: 1050; margin-top: 4px;">
             </div>
           </div>
 
           <div class="form-group">
-            <label>Category</label>
+            <label>Category *</label>
             <select id="input-category" class="form-control" required>
               <option value="Activity">Activity</option>
               <option value="Aircon Hightemp">Aircon Hightemp</option>
@@ -303,7 +303,7 @@
           </div>
 
           <div class="form-group">
-            <label>Brand OLT</label>
+            <label>Brand OLT *</label>
             <select id="input-brand" class="form-control" required>
               <option value="HUAWEI">HUAWEI</option>
               <option value="FIBERHOME">FIBERHOME</option>
@@ -315,7 +315,7 @@
             </select>
           </div>
           <div class="form-group">
-            <label>Status</label>
+            <label>Status *</label>
             <select id="input-status" class="form-control" required>
               <option value="DOWN">DOWN</option>
               <option value="PROGRESS">PROGRESS</option>
@@ -378,12 +378,12 @@
     const SPREADSHEET_ID = "1ALrR_In0bq_9fBM-irHLsSKO7sCq0r7_MaFZ70mdStY";
     const GID = "676156381";
     const FETCH_URL = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/gviz/tq?tqx=out:csv&gid=${GID}`;
-    const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxLc2xaYSxCtNFPyIcCUdLx6CpDltnUUcs3EK5cB1slhLuCPYLZ5whL1alKM-8vtWj3WA/exec";
+    const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyvFjxxWILl6N7OEQ41hg3JbbVrt6w1CgDyMUB12rSmFYbh40GXkgXS9TtCLjbpU0hHPw/exec";
     
     let mappedData = [];
     let currentFilteredTableData = [];
     let currentPage = 1;
-    const ROWS_PER_PAGE = 50; // Batas render maksimal 50 baris per halaman (anti-lag)
+    const ROWS_PER_PAGE = 50;
 
     let daftarStasiunUnik = [];
     let lastCsvText = "";
@@ -426,11 +426,6 @@
         }
       });
 
-      const now = new Date();
-      const nowLocal = new Date(now.getTime() - (now.getTimezoneOffset() * 60000)).toISOString().slice(0, 16);
-      document.getElementById('input-waktu-down-picker').value = nowLocal;
-      
-      hitungDurasiOtomatis();
       ambilData();
       setInterval(ambilData, 15000);
     });
@@ -449,6 +444,24 @@
       return d;
     }
 
+    function getLocalNowString() {
+      const now = new Date();
+      return new Date(now.getTime() - (now.getTimezoneOffset() * 60000)).toISOString().slice(0, 16);
+    }
+
+    function buildDatetimeLocalValue(tglStr, jamStr) {
+      const dObj = parseStringDate(tglStr);
+      if (!dObj || !jamStr || jamStr === '-') return '';
+      const timeParts = jamStr.trim().split(':');
+      if (timeParts.length < 2) return '';
+      const yyyy = dObj.getFullYear();
+      const mm = String(dObj.getMonth() + 1).padStart(2, '0');
+      const dd = String(dObj.getDate()).padStart(2, '0');
+      const hh = String(timeParts[0]).padStart(2, '0');
+      const min = String(timeParts[1]).padStart(2, '0');
+      return `${yyyy}-${mm}-${dd}T${hh}:${min}`;
+    }
+
     function debounceFilter() {
       clearTimeout(searchTimeout);
       searchTimeout = setTimeout(() => {
@@ -462,6 +475,14 @@
       document.getElementById("edit-no").value = "";
       document.getElementById("modal-title").innerText = "Input Gangguan OLT Baru";
       document.getElementById("btn-submit-form").innerText = "Simpan ke Google Sheets";
+      document.getElementById("btn-submit-form").disabled = false;
+
+      document.getElementById("input-waktu-down-picker").value = getLocalNowString();
+      document.getElementById("input-waktu-up-picker").value = "";
+      document.getElementById("input-tgl-up").value = "";
+      document.getElementById("input-durasi").value = "";
+      hitungDurasiOtomatis();
+
       document.getElementById("modal-form").style.display = "flex"; 
     }
 
@@ -473,6 +494,25 @@
       document.getElementById("dropdown-stasiun-list").style.display = "none";
     }
 
+    function setSelectValueSafe(selectId, value, fallback) {
+      const sel = document.getElementById(selectId);
+      if (!sel) return;
+      if (!value || value === '-') {
+        sel.value = fallback;
+        return;
+      }
+      const matchOption = Array.from(sel.options).find(opt => opt.value.toLowerCase() === value.toLowerCase());
+      if (matchOption) {
+        sel.value = matchOption.value;
+      } else {
+        const newOpt = document.createElement("option");
+        newOpt.value = value;
+        newOpt.text = value;
+        sel.add(newOpt);
+        sel.value = value;
+      }
+    }
+
     function editData(no) {
       const item = mappedData.find(d => String(d.no) === String(no));
       if (!item) return alert("Data tidak ditemukan!");
@@ -480,20 +520,25 @@
       isModalOpen = true;
       document.getElementById("edit-no").value = item.no;
       document.getElementById("input-stasiun").value = item.stasiun !== '-' ? item.stasiun : '';
-      document.getElementById("input-category").value = item.category !== '-' ? item.category : 'FO Cut';
-      document.getElementById("input-brand").value = item.brand !== '-' ? item.brand : 'HUAWEI';
-      document.getElementById("input-status").value = item.status !== '-' ? item.status : 'DOWN';
+      
+      setSelectValueSafe("input-category", item.category, "FO Cut");
+      setSelectValueSafe("input-brand", item.brand, "HUAWEI");
+      setSelectValueSafe("input-status", item.status, "DOWN");
+
+      document.getElementById("input-waktu-down-picker").value = buildDatetimeLocalValue(item.tanggalDown, item.waktuDown);
+      document.getElementById("input-waktu-up-picker").value = buildDatetimeLocalValue(item.tanggalUp, item.waktuUp);
 
       document.getElementById("input-tgl-down").value = item.tanggalDown !== '-' ? item.tanggalDown : '';
       document.getElementById("input-tgl-up").value = item.tanggalUp !== '-' ? item.tanggalUp : '';
       document.getElementById("input-durasi").value = item.durasi !== '-' ? item.durasi : '';
-      document.getElementById("input-sla").value = item.slaCategory || "< 4 Hour";
+      document.getElementById("input-sla").value = (item.slaCategory === "> 4 Hour") ? "> 4 Hour" : "< 4 Hour";
 
       document.getElementById("input-problem").value = item.problem !== '-' ? item.problem : '';
       document.getElementById("input-action").value = item.action !== '-' ? item.action : '';
 
       document.getElementById("modal-title").innerText = `Edit Data OLT (No: ${item.no})`;
       document.getElementById("btn-submit-form").innerText = "Update Data Ke Google Sheets";
+      document.getElementById("btn-submit-form").disabled = false;
       document.getElementById("modal-form").style.display = "flex";
     }
 
@@ -552,25 +597,43 @@
 
     function simpanData(e) {
       e.preventDefault();
+      if (isSaving) return;
+
+      const stasiunVal = document.getElementById("input-stasiun").value.trim();
+      if (!stasiunVal) {
+        alert("Nama Stasiun wajib diisi!");
+        document.getElementById("input-stasiun").focus();
+        return;
+      }
+
+      const btnSubmit = document.getElementById("btn-submit-form");
+      btnSubmit.disabled = true;
 
       const editNo = document.getElementById("edit-no").value;
+      const existingItem = editNo ? mappedData.find(d => String(d.no) === String(editNo)) : null;
+
       const valDown = document.getElementById("input-waktu-down-picker").value;
       const valUp = document.getElementById("input-waktu-up-picker").value;
 
       const dtDown = valDown ? new Date(valDown) : null;
       const dtUp = valUp ? new Date(valUp) : null;
 
-      const tglDownVal = document.getElementById("input-tgl-down").value || '-';
-      const waktuDownVal = dtDown ? formatWaktuSheet(dtDown) : "-";
-      const tglUpVal = document.getElementById("input-tgl-up").value || '-';
-      const waktuUpVal = dtUp ? formatWaktuSheet(dtUp) : "-";
-      const durasiVal = document.getElementById("input-durasi").value || '-';
+      const tglDownVal = document.getElementById("input-tgl-down").value.trim() || '-';
+      const waktuDownVal = dtDown 
+        ? formatWaktuSheet(dtDown) 
+        : (existingItem && existingItem.rawWaktuDownFull ? existingItem.rawWaktuDownFull : '-');
+
+      const tglUpVal = document.getElementById("input-tgl-up").value.trim() || '-';
+      const waktuUpVal = dtUp 
+        ? formatWaktuSheet(dtUp) 
+        : (existingItem && existingItem.rawWaktuUpFull ? existingItem.rawWaktuUpFull : '-');
+
+      const durasiVal = document.getElementById("input-durasi").value.trim() || '-';
       const slaVal = document.getElementById("input-sla").value;
-      const stasiunVal = document.getElementById("input-stasiun").value;
       const categoryVal = document.getElementById("input-category").value;
       const brandVal = document.getElementById("input-brand").value;
-      const problemVal = document.getElementById("input-problem").value || '-';
-      const actionVal = document.getElementById("input-action").value || '-';
+      const problemVal = document.getElementById("input-problem").value.trim() || '-';
+      const actionVal = document.getElementById("input-action").value.trim() || '-';
       const statusVal = document.getElementById("input-status").value;
 
       const payload = {
@@ -590,25 +653,24 @@
         status: statusVal
       };
 
-      // OPTIMISTIC UI: Langsung update tampilan lokal tanpa menunggu Google Sheets selesai menulis
-      if (editNo) {
-        const idx = mappedData.findIndex(d => String(d.no) === String(editNo));
-        if (idx !== -1) {
-          mappedData[idx].stasiun = stasiunVal;
-          mappedData[idx].category = categoryVal;
-          mappedData[idx].brand = brandVal;
-          mappedData[idx].tanggalDown = tglDownVal;
-          if (dtDown) mappedData[idx].waktuDown = ekstrakJam(waktuDownVal);
-          mappedData[idx].tanggalUp = tglUpVal;
-          if (dtUp) mappedData[idx].waktuUp = ekstrakJam(waktuUpVal);
-          mappedData[idx].durasi = durasiVal;
-          mappedData[idx].durasiMenit = hitungMenitDurasi(durasiVal);
-          mappedData[idx].slaCategory = slaVal;
-          mappedData[idx].dateObj = parseStringDate(tglDownVal);
-          mappedData[idx].problem = problemVal;
-          mappedData[idx].action = actionVal;
-          mappedData[idx].status = statusVal;
-        }
+      // OPTIMISTIC UI: Langsung update tampilan lokal
+      if (editNo && existingItem) {
+        existingItem.stasiun = stasiunVal;
+        existingItem.category = categoryVal;
+        existingItem.brand = brandVal;
+        existingItem.tanggalDown = tglDownVal;
+        existingItem.rawWaktuDownFull = waktuDownVal;
+        existingItem.waktuDown = ekstrakJam(waktuDownVal);
+        existingItem.tanggalUp = tglUpVal;
+        existingItem.rawWaktuUpFull = waktuUpVal;
+        existingItem.waktuUp = ekstrakJam(waktuUpVal);
+        existingItem.durasi = durasiVal;
+        existingItem.durasiMenit = hitungMenitDurasi(durasiVal);
+        existingItem.slaCategory = slaVal;
+        existingItem.dateObj = parseStringDate(tglDownVal);
+        existingItem.problem = problemVal;
+        existingItem.action = actionVal;
+        existingItem.status = statusVal;
       } else {
         const maxNo = mappedData.reduce((max, d) => Math.max(max, parseInt(d.no, 10) || 0), 0);
         mappedData.push({
@@ -617,8 +679,10 @@
           category: categoryVal,
           brand: brandVal,
           tanggalDown: tglDownVal,
+          rawWaktuDownFull: waktuDownVal,
           waktuDown: ekstrakJam(waktuDownVal),
           tanggalUp: tglUpVal,
+          rawWaktuUpFull: waktuUpVal,
           waktuUp: ekstrakJam(waktuUpVal),
           durasi: durasiVal,
           durasiMenit: hitungMenitDurasi(durasiVal),
@@ -630,12 +694,10 @@
         });
       }
 
-      // Tutup modal seketika dan refresh tabel lokal
       tutupModal();
       terapkanFilter();
       document.getElementById("sync-status").innerText = "Menyimpan ke Sheet...";
 
-      // Kirim ke Google Apps Script di background tanpa memblokir UI
       isSaving = true;
       fetch(APPS_SCRIPT_URL, {
         method: "POST",
@@ -644,9 +706,12 @@
         headers: { "Content-Type": "text/plain;charset=utf-8" },
         body: JSON.stringify(payload)
       }).then(() => {
-        isSaving = false;
-        lastCsvText = "";
-        document.getElementById("sync-status").innerText = "Live Sync (15s)";
+        setTimeout(() => {
+          isSaving = false;
+          lastCsvText = "";
+          document.getElementById("sync-status").innerText = "Live Sync (15s)";
+          ambilData();
+        }, 2500);
       }).catch(err => {
         console.error("Gagal kirim background:", err);
         isSaving = false;
@@ -782,7 +847,6 @@
     }
 
     async function ambilData() {
-      // Jangan sync saat modal terbuka atau sedang menyimpan data agar tidak lag/bentrok
       if (isModalOpen || isSaving) return;
 
       try {
@@ -812,18 +876,20 @@
           .map((b, idx) => {
             const rawNo = b[0] ? b[0].trim() : (idx + 1);
             let rawTglDown = b[1] ? b[1].trim() : '-';
+            let rawWaktuDownFull = b[2] ? b[2].trim() : '-';
             let rawWaktuDown = b[2] ? ekstrakJam(b[2]) : '-';
             let rawTglUp = b[3] ? b[3].trim() : '-';
+            let rawWaktuUpFull = b[4] ? b[4].trim() : '-';
             let rawWaktuUp = b[4] ? ekstrakJam(b[4]) : '-';
             const rawDurasiSheet = b[5] ? ekstrakJam(b[5]) : '-';
             const rawSLA = b[6] ? b[6].trim() : '-';
             
-            const rawStasiun = b[7] ? b[7].trim() : '-';
-            const rawCategory = b[8] ? b[8].trim() : '-';
-            const rawBrand = b[9] ? b[9].trim() : '-';
-            const rawProblem = b[10] ? b[10].trim() : '-';
-            const rawAction = b[11] ? b[11].trim() : '-';
-            const rawStatus = b[17] ? b[17].trim() : (b[12] ? b[12].trim() : 'RUNNING');
+            const rawStasiun = b[7] && b[7].trim() !== '' ? b[7].trim() : '-';
+            const rawCategory = b[8] && b[8].trim() !== '' ? b[8].trim() : '-';
+            const rawBrand = b[9] && b[9].trim() !== '' ? b[9].trim() : '-';
+            const rawProblem = b[10] && b[10].trim() !== '' ? b[10].trim() : '-';
+            const rawAction = b[11] && b[11].trim() !== '' ? b[11].trim() : '-';
+            const rawStatus = (b[17] && b[17].trim() !== '') ? b[17].trim() : ((b[12] && b[12].trim() !== '') ? b[12].trim() : 'DOWN');
 
             const parsedObjDate = parseStringDate(rawTglDown);
             const durasiMenit = hitungMenitDurasi(rawDurasiSheet);
@@ -834,8 +900,10 @@
               category: rawCategory,
               brand: rawBrand,
               tanggalDown: rawTglDown,
+              rawWaktuDownFull: rawWaktuDownFull,
               waktuDown: rawWaktuDown,
               tanggalUp: rawTglUp,
+              rawWaktuUpFull: rawWaktuUpFull,
               waktuUp: rawWaktuUp,
               durasi: rawDurasiSheet,
               durasiMenit: durasiMenit,
@@ -848,7 +916,7 @@
           });
 
         updateDropdowns();
-        terapkanFilter(false); // Jangan reset halaman jika auto-sync
+        terapkanFilter(false);
 
         document.getElementById("waktu-update").innerText = "Terakhir Diperbarui: " + skrg;
 
@@ -881,7 +949,7 @@
       if (!container) return;
 
       if (list.length === 0) {
-        container.innerHTML = `<div style="padding: 10px; color: #94a3b8; font-size: 12px; text-align: center;">Stasiun tidak ditemukan</div>`;
+        container.innerHTML = `<div style="padding: 10px; color: #94a3b8; font-size: 12px; text-align: center;">Ketik nama stasiun baru atau pilih dari daftar</div>`;
         return;
       }
 
@@ -1002,7 +1070,6 @@
         dataTabel = data.filter(item => item.dateObj && setZeroTime(item.dateObj) >= batasTanggalTabel);
       }
 
-      // Urutkan dari nomor terbesar (terbaru) ke terlama agar data terbaru langsung tampil di atas
       currentFilteredTableData = [...dataTabel].sort((a, b) => (parseInt(b.no, 10) || 0) - (parseInt(a.no, 10) || 0));
       countEl.innerText = `Total data tampil: ${currentFilteredTableData.length} baris`;
 
@@ -1254,7 +1321,6 @@
       const headerRow = document.getElementById('sla-table-header');
       const bodyContainer = document.getElementById('sla-table-body');
 
-      // Hitung semua matriks dalam 1x loop (jauh lebih cepat dari .filter() berulang)
       const stats = {};
       categories.forEach(c => stats[c] = { under4: 0, over4: 0, total: 0 });
 
