@@ -79,7 +79,6 @@
     .btn-edit-row { background: #f59e0b; color: #0b1329; border: none; padding: 5px 12px; border-radius: 6px; font-weight: 700; cursor: pointer; font-size: 11px; }
     .btn-edit-row:hover { background: #d97706; color: #ffffff; }
 
-    /* Pagination Bar */
     .pagination-bar { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; background: #0f172a; border-top: 1px solid #2e3d5c; font-size: 12px; color: #94a3b8; }
     .pagination-btns { display: flex; gap: 8px; align-items: center; }
     .btn-page { background: #182238; border: 1px solid #2e3d5c; color: #f8fafc; padding: 6px 14px; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 12px; }
@@ -349,8 +348,8 @@
           <div class="form-group">
             <label>Waktu Solving (SLA Auto)</label>
             <select id="input-sla" class="form-control">
-              <option value="< 4 Hour">&lt; 4 Hour</option>
-              <option value="> 4 Hour">&gt; 4 Hour</option>
+              <option value="< 4 Hour (In SLA)">&lt; 4 Hour (In SLA)</option>
+              <option value="> 4 Hour (Over SLA)">&gt; 4 Hour (Over SLA)</option>
             </select>
           </div>
 
@@ -378,7 +377,7 @@
     const SPREADSHEET_ID = "1ALrR_In0bq_9fBM-irHLsSKO7sCq0r7_MaFZ70mdStY";
     const GID = "676156381";
     const FETCH_URL = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/gviz/tq?tqx=out:csv&gid=${GID}`;
-    const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyvFjxxWILl6N7OEQ41hg3JbbVrt6w1CgDyMUB12rSmFYbh40GXkgXS9TtCLjbpU0hHPw/exec";
+    const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzjqI7eG7yEs0FZCYOeijEeWg5eyT7e-r4gndGJykBoaxPJoryC8A7AwF6UbR8nibN2PQ/exec";
     
     let mappedData = [];
     let currentFilteredTableData = [];
@@ -531,7 +530,9 @@
       document.getElementById("input-tgl-down").value = item.tanggalDown !== '-' ? item.tanggalDown : '';
       document.getElementById("input-tgl-up").value = item.tanggalUp !== '-' ? item.tanggalUp : '';
       document.getElementById("input-durasi").value = item.durasi !== '-' ? item.durasi : '';
-      document.getElementById("input-sla").value = (item.slaCategory === "> 4 Hour") ? "> 4 Hour" : "< 4 Hour";
+
+      const isOver = String(item.slaCategory || '').includes('>');
+      document.getElementById("input-sla").value = isOver ? "> 4 Hour (Over SLA)" : "< 4 Hour (In SLA)";
 
       document.getElementById("input-problem").value = item.problem !== '-' ? item.problem : '';
       document.getElementById("input-action").value = item.action !== '-' ? item.action : '';
@@ -590,12 +591,12 @@
           document.getElementById("input-durasi").value = `${hh}:${mm}:${ss}`;
 
           const diffHours = diffMs / (1000 * 60 * 60);
-          document.getElementById("input-sla").value = diffHours <= 4 ? "< 4 Hour" : "> 4 Hour";
+          document.getElementById("input-sla").value = diffHours <= 4 ? "< 4 Hour (In SLA)" : "> 4 Hour (Over SLA)";
         }
       }
     }
 
-    function simpanData(e) {
+    async function simpanData(e) {
       e.preventDefault();
       if (isSaving) return;
 
@@ -607,7 +608,11 @@
       }
 
       const btnSubmit = document.getElementById("btn-submit-form");
+      const originalText = btnSubmit.innerText;
       btnSubmit.disabled = true;
+      btnSubmit.innerText = "Menyimpan...";
+      isSaving = true;
+      document.getElementById("sync-status").innerText = "Menyimpan ke Sheet...";
 
       const editNo = document.getElementById("edit-no").value;
       const existingItem = editNo ? mappedData.find(d => String(d.no) === String(editNo)) : null;
@@ -619,13 +624,13 @@
       const dtUp = valUp ? new Date(valUp) : null;
 
       const tglDownVal = document.getElementById("input-tgl-down").value.trim() || '-';
-      const waktuDownVal = dtDown 
-        ? formatWaktuSheet(dtDown) 
+      const waktuDownVal = dtDown
+        ? formatWaktuSheet(dtDown)
         : (existingItem && existingItem.rawWaktuDownFull ? existingItem.rawWaktuDownFull : '-');
 
       const tglUpVal = document.getElementById("input-tgl-up").value.trim() || '-';
-      const waktuUpVal = dtUp 
-        ? formatWaktuSheet(dtUp) 
+      const waktuUpVal = dtUp
+        ? formatWaktuSheet(dtUp)
         : (existingItem && existingItem.rawWaktuUpFull ? existingItem.rawWaktuUpFull : '-');
 
       const durasiVal = document.getElementById("input-durasi").value.trim() || '-';
@@ -653,70 +658,31 @@
         status: statusVal
       };
 
-      // OPTIMISTIC UI: Langsung update tampilan lokal
-      if (editNo && existingItem) {
-        existingItem.stasiun = stasiunVal;
-        existingItem.category = categoryVal;
-        existingItem.brand = brandVal;
-        existingItem.tanggalDown = tglDownVal;
-        existingItem.rawWaktuDownFull = waktuDownVal;
-        existingItem.waktuDown = ekstrakJam(waktuDownVal);
-        existingItem.tanggalUp = tglUpVal;
-        existingItem.rawWaktuUpFull = waktuUpVal;
-        existingItem.waktuUp = ekstrakJam(waktuUpVal);
-        existingItem.durasi = durasiVal;
-        existingItem.durasiMenit = hitungMenitDurasi(durasiVal);
-        existingItem.slaCategory = slaVal;
-        existingItem.dateObj = parseStringDate(tglDownVal);
-        existingItem.problem = problemVal;
-        existingItem.action = actionVal;
-        existingItem.status = statusVal;
-      } else {
-        const maxNo = mappedData.reduce((max, d) => Math.max(max, parseInt(d.no, 10) || 0), 0);
-        mappedData.push({
-          no: String(maxNo + 1),
-          stasiun: stasiunVal,
-          category: categoryVal,
-          brand: brandVal,
-          tanggalDown: tglDownVal,
-          rawWaktuDownFull: waktuDownVal,
-          waktuDown: ekstrakJam(waktuDownVal),
-          tanggalUp: tglUpVal,
-          rawWaktuUpFull: waktuUpVal,
-          waktuUp: ekstrakJam(waktuUpVal),
-          durasi: durasiVal,
-          durasiMenit: hitungMenitDurasi(durasiVal),
-          slaCategory: slaVal,
-          dateObj: parseStringDate(tglDownVal),
-          problem: problemVal,
-          action: actionVal,
-          status: statusVal
+      try {
+        const res = await fetch(APPS_SCRIPT_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify(payload)
         });
-      }
 
-      tutupModal();
-      terapkanFilter();
-      document.getElementById("sync-status").innerText = "Menyimpan ke Sheet...";
+        const result = await res.json();
+        if (result.result !== "success") {
+          throw new Error(result.error || "Gagal menyimpan ke Google Sheets");
+        }
 
-      isSaving = true;
-      fetch(APPS_SCRIPT_URL, {
-        method: "POST",
-        mode: "no-cors",
-        keepalive: true,
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify(payload)
-      }).then(() => {
-        setTimeout(() => {
-          isSaving = false;
-          lastCsvText = "";
-          document.getElementById("sync-status").innerText = "Live Sync (15s)";
-          ambilData();
-        }, 2500);
-      }).catch(err => {
-        console.error("Gagal kirim background:", err);
+        tutupModal();
+        isSaving = false;
+        lastCsvText = "";
+        document.getElementById("sync-status").innerText = "Live Sync (15s)";
+        await ambilData();
+      } catch (err) {
+        console.error("Gagal simpan ke Sheet:", err);
+        alert("Gagal menyimpan ke Google Sheets: " + err.message);
+        btnSubmit.disabled = false;
+        btnSubmit.innerText = originalText;
         isSaving = false;
         document.getElementById("sync-status").innerText = "Live Sync (15s)";
-      });
+      }
     }
 
     function ekstrakJam(str) {
@@ -1059,7 +1025,7 @@
       const noteEl = document.getElementById("table-filter-note");
       const countEl = document.getElementById("table-row-count");
 
-      const batasTanggalTabel = new Date(2026, 5, 1); // 1 Juni 2026
+      const batasTanggalTabel = new Date(2026, 5, 1);
       batasTanggalTabel.setHours(0, 0, 0, 0);
 
       let dataTabel = data;
